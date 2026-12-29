@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fa">
+  <title>福州交通 · 出行仪表盘</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>福州交通<small>FUZHOU TRANSIT</small></span></a>
+    <div class="top-right"><button class="source-button" id="open-sources">数据来源</button><span class="clock"><i></i><time id="clock">--:--:--</time><small>北京时间</small></span></div>
+  </header>
+  <main>
+    <div class="intro">
+      <div><h1>出行仪表盘</h1><p>福州地铁线网、公交动态与国铁枢纽</p></div>
+      <nav class="tabs" aria-label="交通方式">
+        <button data-mode="overview" aria-pressed="false">总览</button>
+        <button data-mode="metro" aria-pressed="true"><i aria-hidden="true" class="mode-icon metro-icon"></i>地铁</button>
+        <button data-mode="bus" aria-pressed="false"><i aria-hidden="true" class="mode-icon bus-icon"></i>公交</button>
+        <button data-mode="rail" aria-pressed="false"><i aria-hidden="true" class="mode-icon rail-icon"></i>国铁</button>
+      </nav>
+    </div>
+    <div class="workspace">
+      <section class="map-card card" aria-labelledby="map-title">
+        <div class="map-header"><div><h2 id="map-title">地铁线网</h2><p id="map-summary"></p></div><button type="button" class="map-settings-button" id="map-source">高德地图设置</button></div>
+        <div class="map-frame" id="map-frame">
+          <div id="amap" aria-hidden="true"></div>
+          <canvas id="map" tabindex="0" aria-label="福州交通地图。点击站点或站名查询，滚轮缩放，拖动或按方向键平移。"></canvas>
+          <div class="map-picker" id="map-picker" role="group" aria-label="选择地图站点" hidden></div>
+          <div class="map-controls">
+            <button id="zoom-in" aria-label="放大">+</button><button id="zoom-out" aria-label="缩小">−</button><button id="fit" aria-label="适应当前线网" title="适应当前线网">⌖</button>
+          </div>
+          <div class="map-scale" id="map-scale"></div>
+          <div class="map-credit" id="map-credit">站间连线 · 高德站点坐标</div>
+        </div>
+        <div id="legend" class="legend" aria-label="线路筛选"></div>
+      </section>
+      <aside class="card side" aria-labelledby="side-title">
+        <div class="side-head">
+          <h2 id="side-title">车站到发</h2>
+          <form id="search-form" role="search">
+            <label class="sr-only" for="search">查找站点或线路</label>
+            <div class="search-wrap"><span aria-hidden="true" class="search-icon"></span><input id="search" type="search" autocomplete="off" placeholder="搜索地铁站"><button id="search-submit" type="submit">查询</button></div>
+          </form>
+          <div id="results" class="results" hidden></div>
+        </div>
+        <div id="side-content" class="side-content" aria-live="polite"></div>
+      </aside>
+    </div>
+    <section class="card lower" id="lower">
+      <div class="panel-head"><div><h2 id="lower-title">列车运行图</h2><p id="lower-subtitle"></p></div><div id="lower-actions" class="lower-actions"></div></div>
+      <div id="lower-content"></div>
+    </section>
+    <footer><span>福州交通</span><span id="footer-source"></span><button class="source-button" id="footer-sources">数据来源与覆盖</button></footer>
+  </main>
+  <dialog id="sources"><div class="dialog-head"><h2>数据来源与覆盖</h2><form method="dialog"><button aria-label="关闭">×</button></form></div><div id="source-content"></div></dialog>
+  <dialog id="map-settings" aria-labelledby="map-settings-title">
+    <div class="dialog-head"><h2 id="map-settings-title">高德地图设置</h2><form method="dialog"><button aria-label="关闭">×</button></form></div>
+    <p id="amap-status" class="notice"></p>
+    <form id="amap-form" class="amap-form">
+      <label>Web Key<input id="amap-key" name="key" autocomplete="off" placeholder="输入高德 Web 端 Key"></label>
+      <label>安全密钥<input id="amap-security-code" name="securityCode" autocomplete="off" placeholder="输入 JS API 安全密钥"></label>
+      <button type="submit">保存并启用</button>
+    </form>
+    <p class="notes">保存后服务会写入项目根目录的 .env。页面会尝试立即加载底图，若服务进程尚未重新读取配置，请重启 npm start。</p>
+    <p><a href="https://lbs.amap.com/api/javascript-api-v2/prerequisites" target="_blank" rel="noopener noreferrer">高德开放平台申请说明 ↗</a></p>
+  </dialog>
+</body>
+</html>

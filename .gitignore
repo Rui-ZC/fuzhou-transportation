@@ -1,0 +1,5 @@
+.env
+.tmp_res/
+node_modules/
+__pycache__/
+site/
