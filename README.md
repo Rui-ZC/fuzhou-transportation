@@ -2,6 +2,10 @@
 
 福州地铁、公交和国铁的本地查询看板。按合肥 `CITY-PLAYBOOK.md` 的方法，地铁地图、运行图和站点面板共用同一份数据。
 
+在线 Demo 由 GitHub Pages 自动发布。 [https://rui-zc.github.io/fuzhou-transportation/](https://rui-zc.github.io/fuzhou-transportation/)
+
+每次推送到 `main`、手动触发或定时任务运行时，GitHub Actions 会执行测试、生成 Demo、部署 Pages，并创建带构建产物的 Release。在线静态 Demo 使用仓库快照，公交和授权实时接口在本地 Node 服务中运行。
+
 ## 启动
 
 需要 Node.js 22 或以上版本，无需安装 npm 依赖。
