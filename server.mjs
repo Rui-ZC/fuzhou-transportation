@@ -11,7 +11,7 @@ const busCatalogData = JSON.parse(await readFile(resolve(root, 'data/bus-catalog
 const busGeometryData = JSON.parse(await readFile(resolve(root, 'data/bus-geometry.json'), 'utf8'));
 const busStopsData = JSON.parse(await readFile(resolve(root, 'data/bus-stops.json'), 'utf8'));
 const env = process.env;
-const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
 const stations = new Set(Object.keys(network.stations));
 const preferenceCookie = 'fz-transit-preferences';
 const demoMode = env.DEMO_MODE === '1';

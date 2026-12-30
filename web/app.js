@@ -6,7 +6,18 @@ const $ = selector => document.querySelector(selector);
 const network = await fetch('./data/network.json').then(r => r.json());
 const localData = name => fetch('./data/' + name + '.json').then(r => r.ok ? r.json() : null).catch(() => null);
 const [initialCatalog, railNetwork] = await Promise.all([localData('bus-catalog'), localData('rail-network')]);
-const demoConfig = await localData('demo-config');
+const demoConfig = await fetch('./demo-config.json').then(r => r.ok ? r.json() : null).catch(() => null);
+const staticDemo = demoConfig?.mode === 'static-demo';
+function readStaticAmapConfig() {
+  if (!staticDemo) return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem('fz-transit-amap-config') || 'null');
+    return saved && typeof saved.key === 'string' && typeof saved.securityCode === 'string' ? saved : null;
+  } catch { return null; }
+}
+function saveStaticAmapConfig(value) {
+  try { localStorage.setItem('fz-transit-amap-config', JSON.stringify(value)); } catch {}
+}
 const lines = new Map(network.lines.map(line => [line.id, line]));
 const stations = Object.values(network.stations);
 const railHubs = stations.filter(s => ['福州火车站', '福州火车南站'].includes(s.name)).map(station => ({
@@ -38,7 +49,7 @@ const state = {
   busStops: null, busStopIndex: null, busMapMetro: true, amapConfigured: false,
   busStopPage: 0, busStopQuery: '', chartScale: 1,
   railVehicles: null, railConfigured: false,
-  busMessage: '', metroConfigured: false, demoMode: false, amap: false,
+  busMessage: '', metroConfigured: false, demoMode: false, amap: false, staticDemo,
 };
 const preferenceCookie = 'fz-transit-preferences';
 let preferenceSaveTimer;
@@ -1031,8 +1042,14 @@ document.addEventListener('click', e => { if (!e.target.closest('.side-head')) c
 $('#open-sources').onclick = $('#footer-sources').onclick = sourceDialog;
 $('#open-about').onclick = $('#footer-about').onclick = aboutDialog;
 $('#map-source').onclick = () => {
+  const staticConfig = readStaticAmapConfig();
+  if (staticConfig) {
+    $('#amap-key').value = staticConfig.key;
+    $('#amap-security-code').value = staticConfig.securityCode;
+  }
   $('#amap-status').textContent = state.amap ? '高德街道底图已启用' : state.amapConfigured ?
-    '已读取 Key 与安全密钥，底图尚未成功加载' : '未检测到高德 Web Key 和安全密钥';
+    '已读取 Key 与安全密钥，底图尚未成功加载' : state.staticDemo ?
+      '静态 Demo 尚未配置高德 Web Key 和安全密钥' : '未检测到高德 Web Key 和安全密钥';
   $('#map-settings').showModal();
 };
 $('#amap-form').onsubmit = async event => {
@@ -1041,11 +1058,22 @@ $('#amap-form').onsubmit = async event => {
   const status = $('#amap-status');
   status.textContent = '正在保存…';
   try {
+    const key = String(form.get('key') || '').trim();
+    const securityCode = String(form.get('securityCode') || '').trim();
+    if (!/^[A-Za-z0-9_-]{20,}$/.test(key) || !/^[A-Za-z0-9_-]{10,}$/.test(securityCode)) {
+      throw new Error('高德 Key 或安全密钥格式不正确');
+    }
     if (demoConfig?.mode === 'static-demo') {
-      throw new Error('当前页面是静态 Demo，高德配置需要使用 npm start 启动项目服务');
+      saveStaticAmapConfig({ key, securityCode });
+      state.amapConfigured = true;
+      status.textContent = '已保存。正在加载高德街道底图';
+      state.amap = await setupAmap(key, { securityCode });
+      renderHeader(); renderMap();
+      if (!state.amap) status.textContent = '配置已保存，但底图加载失败，请检查高德控制台的域名白名单';
+      return;
     }
     const response = await fetch('./api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: form.get('key'), securityCode: form.get('securityCode') }) });
+      body: JSON.stringify({ key, securityCode }) });
     const raw = await response.text();
     let result;
     try { result = raw ? JSON.parse(raw) : {}; }
@@ -1083,12 +1111,14 @@ setInterval(() => void poll(), 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void poll(); });
 api('config').catch(() => demoConfig?.config || { amapKey: null, metroLive: false, railLive: false, demoMode: true })
   .then(async config => {
-  state.amapConfigured = !!config.amapKey;
+  const staticConfig = readStaticAmapConfig();
+  const amapKey = staticConfig?.key || config.amapKey;
+  state.amapConfigured = !!amapKey;
   state.metroConfigured = !!config.metroLive;
   state.demoMode = config.demoMode === true;
   state.railConfigured = !!config.railLive;
   void poll();
-  state.amap = await setupAmap(config.amapKey);
+  state.amap = await setupAmap(amapKey, staticConfig?.securityCode ? { securityCode: staticConfig.securityCode } : undefined);
   renderHeader();
 }).catch(() => {});
 api('preferences').then(saved => {

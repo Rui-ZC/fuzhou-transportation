@@ -1,1 +1,1 @@
-{"name":"fuzhou-transportation","private":true,"type":"module","scripts":{"start":"node --env-file-if-exists=.env server.mjs","test":"node --test"},"engines":{"node":">=22"}}
+{"name":"fuzhou-transportation","private":true,"type":"module","license":"LicenseRef-MITNC-1.0","scripts":{"start":"node --env-file-if-exists=.env server.mjs","test":"node --test"},"engines":{"node":">=22"}}

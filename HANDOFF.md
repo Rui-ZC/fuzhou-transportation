@@ -8,7 +8,7 @@
 - 增加 `DEMO_MODE=1`。没有实时授权时，服务端使用本地数据提供地铁到站、公交线路、公交车辆、公交到站、国铁位置和公交目录演示结果。
 - 静态 Demo 配置文件包含 Demo API 配置，页面在 GitHub Pages 上仍可展示演示地铁到站和铁路位置。
 - 增加 `web/favicon.svg`，并在页面头部配置 favicon 与 Apple Touch Icon。
-- 增加 About 弹窗和页脚入口，展示项目说明与 MIT-NC 协议链接。
+- 增加 About 弹窗和页脚入口，展示项目说明与 MIT + NO CLAUDE（MITNC-1.0）协议链接。
 - 增加根目录 `LICENSE`，并在静态 Demo 构建时一并复制到 `site/LICENSE`。
 
 ## 启动
@@ -43,7 +43,7 @@ GitHub Actions 文件 `.github/workflows/ci.yml` 会在 `main` 分支推送后�
 
 ## 运维注意
 
-- 高德 Web Key 的访问域名白名单必须包含部署域名。代理地址与页面同源时，页面不需要暴露安全密钥。
+- 高德 Web Key 的访问域名白名单必须包含部署域名。Node 服务通过同源代理转发高德请求，页面不需要暴露安全密钥。GitHub Pages 静态 Demo 没有服务端代理，设置弹窗会把 Key 和安全密钥保存在当前浏览器的本地存储，并用高德 JS API 的 `securityJsCode` 直接加载底图。
 - `.env` 不纳入 Git。生产环境通过部署平台的环境变量或服务器本地 `.env` 注入密钥。
 - Cookie 只保存页面偏好与公开 Web Key 相关状态，不保存高德安全密钥。服务端的安全密钥仍只存在环境变量或 `.env`。
-- MIT-NC 不是 OSI 的标准许可证名称。本项目采用仓库内 `LICENSE` 的自定义 MIT 非商业版本，商业使用需要版权持有者单独授权。
+- MITNC-1.0 是源码可用协议，不是 OSI 标准开源许可证。本项目采用 MIT + NO CLAUDE 版本，排除 Anthropic、Claude、Claude Code 及其相关系统，完整条款以仓库内 `LICENSE` 为准。

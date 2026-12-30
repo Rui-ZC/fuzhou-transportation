@@ -304,9 +304,11 @@ export function attachMap(pick) {
   picker.onkeydown = e => { if (e.key === 'Escape') { closePicker(); canvas.focus(); } };
 }
 
-export async function setupAmap(key) {
+export async function setupAmap(key, options = {}) {
   if (!key) return false;
-  window._AMapSecurityConfig = { serviceHost: location.origin + '/_AMapService' };
+  window._AMapSecurityConfig = options.securityCode
+    ? { securityJsCode: options.securityCode }
+    : { serviceHost: location.origin + '/_AMapService' };
   try {
     if (!window.AMap || amapLoadedKey !== key) {
       amapScriptPromise = new Promise((resolve, reject) => {
