@@ -6,6 +6,7 @@ const $ = selector => document.querySelector(selector);
 const network = await fetch('./data/network.json').then(r => r.json());
 const localData = name => fetch('./data/' + name + '.json').then(r => r.ok ? r.json() : null).catch(() => null);
 const [initialCatalog, railNetwork] = await Promise.all([localData('bus-catalog'), localData('rail-network')]);
+const demoConfig = await localData('demo-config');
 const lines = new Map(network.lines.map(line => [line.id, line]));
 const stations = Object.values(network.stations);
 const railHubs = stations.filter(s => ['福州火车站', '福州火车南站'].includes(s.name)).map(station => ({
@@ -37,8 +38,53 @@ const state = {
   busStops: null, busStopIndex: null, busMapMetro: true, amapConfigured: false,
   busStopPage: 0, busStopQuery: '', chartScale: 1,
   railVehicles: null, railConfigured: false,
-  busMessage: '', metroConfigured: false, amap: false,
+  busMessage: '', metroConfigured: false, demoMode: false, amap: false,
 };
+const preferenceCookie = 'fz-transit-preferences';
+let preferenceSaveTimer;
+function readCookie(name) {
+  const entry = document.cookie.split('; ').find(item => item.startsWith(name + '='));
+  if (!entry) return null;
+  try { return JSON.parse(decodeURIComponent(entry.slice(name.length + 1))); } catch { return null; }
+}
+function preferenceSnapshot() {
+  return {
+    mode: state.mode, station: state.station, filter: state.filter, chartLine: state.chartLine,
+    chartDirection: state.chartDirection, follow: state.follow, table: state.table, busDir: state.busDir,
+    busStop: state.busStop?.id || null, rail: state.rail, railTrain: state.railTrain,
+    railDirection: state.railDirection, overview: state.overview, busMapMetro: state.busMapMetro,
+    chartScale: state.chartScale,
+  };
+}
+function applyPreferences(saved) {
+  if (!saved || typeof saved !== 'object') return;
+  if (['overview', 'metro', 'bus', 'rail'].includes(saved.mode)) state.mode = saved.mode;
+  if (network.stations[saved.station]) state.station = saved.station;
+  if (lines.has(saved.filter)) state.filter = saved.filter;
+  if (lines.has(saved.chartLine)) state.chartLine = saved.chartLine;
+  if ([0, 1].includes(saved.chartDirection)) state.chartDirection = saved.chartDirection;
+  if (typeof saved.follow === 'boolean') state.follow = saved.follow;
+  if (typeof saved.table === 'boolean') state.table = saved.table;
+  if ([0, 1].includes(saved.busDir)) state.busDir = saved.busDir;
+  if (railStations.some(station => station.id === saved.rail)) state.rail = saved.rail;
+  if (typeof saved.railTrain === 'string') state.railTrain = saved.railTrain.slice(0, 12);
+  if (['0', '1'].includes(saved.railDirection)) state.railDirection = saved.railDirection;
+  if (saved.overview && typeof saved.overview === 'object') {
+    for (const key of ['metro', 'bus', 'rail']) if (typeof saved.overview[key] === 'boolean') state.overview[key] = saved.overview[key];
+  }
+  if (typeof saved.busMapMetro === 'boolean') state.busMapMetro = saved.busMapMetro;
+  if (Number.isFinite(saved.chartScale)) state.chartScale = Math.max(.7, Math.min(2.5, saved.chartScale));
+}
+function savePreferences() {
+  const value = encodeURIComponent(JSON.stringify(preferenceSnapshot()));
+  document.cookie = `${preferenceCookie}=${value}; Max-Age=15552000; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+  clearTimeout(preferenceSaveTimer);
+  preferenceSaveTimer = setTimeout(() => {
+    fetch('./api/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(preferenceSnapshot()) }).catch(() => {});
+  }, 350);
+}
+const savedPreferences = readCookie(preferenceCookie);
+applyPreferences(savedPreferences);
 let time = cityTime();
 let trips = buildTrips(network, time.weekday);
 let revision = 0;
@@ -135,6 +181,13 @@ function estimatedRailVehicles() {
     }
   }
   return { status: 'estimated', vehicles };
+}
+function demoMetroLive() {
+  const now = Date.now();
+  const validLines = network.stations[state.station].lines.map(id => lines.get(id));
+  return { status: 'fixture', rows: validLines.slice(0, 2).map((line, index) => ({
+    line: line.name, terminal: line.directions[index % 2], observedAt: now, arrivalAt: now + (index + 1) * 60000,
+  })) };
 }
 function metroPath(points) {
   if (points.length < 3) return points;
@@ -243,6 +296,7 @@ function renderMap(options = {}) {
   mapView(scene, options);
 }
 function renderHeader() {
+  savePreferences();
   const mode = state.mode;
   const direction = busDirection();
   $('#map-title').textContent = { overview: '交通线网总览', metro: '地铁线网', bus: state.route?.name || '公交线路', rail: '国铁路网' }[mode];
@@ -656,6 +710,7 @@ async function railStatus(value) {
   await Promise.all([status, assignment]);
 }
 function renderSide() {
+  savePreferences();
   const panel = $('#side-content');
   const top = panel.scrollTop;
   const focus = panel.contains(document.activeElement) ? document.activeElement.textContent : null;
@@ -685,6 +740,7 @@ function makeTable(headers, rows) {
 }
 
 function renderLower() {
+  savePreferences();
   const title = $('#lower-title'), subtitle = $('#lower-subtitle');
   const actions = $('#lower-actions'), content = $('#lower-content');
   actions.replaceChildren(); content.replaceChildren();
@@ -748,11 +804,13 @@ function paintChart() {
   if (chart) renderChart(chart, lines.get(state.chartLine), network.stations, trips, state.chartDirection, time.minute, state.follow, state.station, state.chartScale);
 }
 function renderAll(options = {}) {
+  savePreferences();
   renderHeader(); renderMap(options); renderSide(); renderLower();
 }
 
 async function switchMode(mode, options = {}) {
   state.mode = mode;
+  savePreferences();
   history.replaceState(null, '', '#' + mode);
   invalidate(); closeSearch();
   $('#search').value = '';
@@ -856,7 +914,8 @@ async function poll() {
   pollBusy = true;
   try {
     if (state.mode === 'metro' && state.metroConfigured) {
-      const result = await api('metro/live', { station: state.station }, controller.signal).catch(() => ({ status: 'error' }));
+      const result = await api('metro/live', { station: state.station }, controller.signal)
+        .catch(() => state.demoMode ? demoMetroLive() : ({ status: 'error' }));
       if (version === revision) { state.metro = result; renderSide(); }
     } else if ((state.mode === 'bus' || state.mode === 'overview') && state.route) {
       const id = state.route.id;
@@ -874,7 +933,8 @@ async function poll() {
       }
     }
     if (state.railConfigured && (state.mode === 'rail' || state.mode === 'overview')) {
-      const vehicles = await api('rail/vehicles', {}, controller.signal).catch(() => null);
+      const vehicles = await api('rail/vehicles', {}, controller.signal)
+        .catch(() => state.demoMode ? { ...estimatedRailVehicles(), status: 'fixture' } : null);
       if (version === revision) { state.railVehicles = vehicles; renderMap(); renderSide(); }
     }
   } finally {
@@ -994,13 +1054,21 @@ tick();
 setInterval(tick, 1000);
 setInterval(() => void poll(), 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void poll(); });
-api('config').then(async config => {
+api('config').catch(() => demoConfig?.config || { amapKey: null, metroLive: false, railLive: false, demoMode: true })
+  .then(async config => {
   state.amapConfigured = !!config.amapKey;
-  state.metroConfigured = config.metroLive;
-  state.railConfigured = config.railLive;
+  state.metroConfigured = !!config.metroLive;
+  state.demoMode = config.demoMode === true;
+  state.railConfigured = !!config.railLive;
   void poll();
   state.amap = await setupAmap(config.amapKey);
   renderHeader();
+}).catch(() => {});
+api('preferences').then(saved => {
+  if (!savedPreferences && saved && Object.keys(saved).length) {
+    applyPreferences(saved);
+    renderAll();
+  }
 }).catch(() => {});
 api('bus/catalog').then(catalog => {
   state.catalog = catalog;

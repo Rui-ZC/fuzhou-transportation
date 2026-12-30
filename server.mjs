@@ -7,11 +7,26 @@ import { busRequest, railRequest } from './providers.mjs';
 const root = fileURLToPath(new URL('./web/', import.meta.url)).replace(/[\\/]$/, '');
 const network = JSON.parse(await readFile(resolve(root, 'data/network.json'), 'utf8'));
 const railNetwork = JSON.parse(await readFile(resolve(root, 'data/rail-network.json'), 'utf8'));
+const busCatalogData = JSON.parse(await readFile(resolve(root, 'data/bus-catalog.json'), 'utf8'));
+const busGeometryData = JSON.parse(await readFile(resolve(root, 'data/bus-geometry.json'), 'utf8'));
+const busStopsData = JSON.parse(await readFile(resolve(root, 'data/bus-stops.json'), 'utf8'));
 const env = process.env;
-const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json' };
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const stations = new Set(Object.keys(network.stations));
+const preferenceCookie = 'fz-transit-preferences';
+const demoMode = env.DEMO_MODE === '1';
 function amapConfigured() {
   return Boolean(env.AMAP_JS_KEY && env.AMAP_SECURITY_CODE);
+}
+
+function parseCookies(header = '') {
+  return Object.fromEntries(header.split(';').map(part => part.trim().split('='))
+    .filter(([name, value]) => name && value).map(([name, ...value]) => [name, decodeURIComponent(value.join('='))]));
+}
+
+function cookieHeader(value) {
+  const secure = env.NODE_ENV === 'production' ? '; Secure' : '';
+  return `${preferenceCookie}=${encodeURIComponent(value)}; Path=/; Max-Age=15552000; SameSite=Lax${secure}`;
 }
 
 async function readBody(req) {
@@ -33,8 +48,8 @@ async function saveAmapConfig(body) {
   return { saved: true, amapKey: key };
 }
 
-function send(res, status, value) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+function send(res, status, value, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
   res.end(JSON.stringify(value));
 }
 
@@ -55,7 +70,15 @@ async function cached(key, ttl, request) {
 }
 
 async function metro(stationId) {
-  if (!env.FZ_METRO_LIVE_URL) return { status: 'unconfigured', rows: [] };
+  if (!env.FZ_METRO_LIVE_URL) {
+    if (!demoMode) return { status: 'unconfigured', rows: [] };
+    const now = Date.now();
+    const validLines = network.stations[stationId].lines.map(id => network.lines.find(line => line.id === id).name);
+    return { status: 'fixture', rows: validLines.slice(0, 2).map((line, index) => ({
+      line, terminal: network.lines.find(item => item.name === line).directions[index % 2],
+      observedAt: now, arrivalAt: now + (index + 1) * 60000,
+    })) };
+  }
   const url = new URL(env.FZ_METRO_LIVE_URL);
   url.searchParams.set('station', stationId);
   const headers = env.FZ_METRO_LIVE_TOKEN ? { Authorization: 'Bearer ' + env.FZ_METRO_LIVE_TOKEN } : {};
@@ -74,7 +97,11 @@ async function metro(stationId) {
 }
 
 async function railVehicles() {
-  if (!env.FZ_RAIL_LIVE_URL) return { status: 'unconfigured', vehicles: [] };
+  if (!env.FZ_RAIL_LIVE_URL) {
+    if (!demoMode) return { status: 'unconfigured', vehicles: [] };
+    const path = railNetwork.lines.flatMap(line => line.paths).find(points => points.length > 2);
+    return { status: 'fixture', vehicles: path ? [{ train: 'D demo', point: path[Math.floor(path.length / 2)], observedAt: Date.now() }] : [] };
+  }
   const headers = env.FZ_RAIL_LIVE_TOKEN ? { Authorization: 'Bearer ' + env.FZ_RAIL_LIVE_TOKEN } : {};
   const response = await fetch(env.FZ_RAIL_LIVE_URL, { headers, redirect: 'error', signal: AbortSignal.timeout(6000) });
   if (!response.ok) throw new Error('Rail position upstream');
@@ -88,6 +115,68 @@ async function railVehicles() {
     v.point.every(Number.isFinite) && v.point[0] >= west && v.point[0] <= east && v.point[1] >= south && v.point[1] <= north);
   return { status: raw.is_fixture === true ? 'fixture' : vehicles.length ? 'live' : 'empty',
     vehicles: vehicles.map(({ train, point, observedAt }) => ({ train, point, observedAt })) };
+}
+
+const demoRouteCache = new Map();
+function demoStopsFor(points) {
+  const samples = points.filter(Array.isArray).filter((_, index) => index % Math.max(1, Math.floor(points.length / 10)) === 0).slice(0, 10);
+  const used = new Set();
+  return samples.map((point, index) => {
+    let best;
+    for (const stop of busStopsData.stops) {
+      if (used.has(stop.id)) continue;
+      const distance = (stop.point[0] - point[0]) ** 2 + (stop.point[1] - point[1]) ** 2;
+      if (!best || distance < best.distance) best = { stop, distance };
+    }
+    if (!best) return null;
+    used.add(best.stop.id);
+    return { id: best.stop.id, name: best.stop.name, seq: index + 1, point: best.stop.point };
+  }).filter(Boolean);
+}
+function demoRoute(id) {
+  if (demoRouteCache.has(id)) return demoRouteCache.get(id);
+  const catalog = busCatalogData.routes.find(route => route.id === id);
+  const geometry = busGeometryData.routes[id];
+  if (!catalog || !geometry) throw new Error('演示线路不存在');
+  const route = { source: '福州市民卡演示数据', receivedAt: Date.now(), id, name: catalog.name, price: null,
+    directions: catalog.directions.map(direction => {
+      const path = geometry[direction.direction] || geometry[0] || [];
+      const stops = demoStopsFor(path);
+      return { direction: direction.direction, from: stops[0]?.name || catalog.name, to: direction.terminal,
+        first: '06:00', last: '22:30', inRunTime: null, stops, path };
+    }).filter(direction => direction.stops.length) };
+  demoRouteCache.set(id, route);
+  return route;
+}
+function demoBusRequest(url) {
+  const endpoint = url.pathname.split('/').at(-1);
+  const p = url.searchParams;
+  const id = p.get('id');
+  if (endpoint === 'catalog') return { source: '福州市民卡演示数据', receivedAt: Date.now(), routes: busCatalogData.routes };
+  if (endpoint === 'notices') return { source: '福州市民卡演示数据', receivedAt: Date.now(), notices: [] };
+  if (endpoint === 'nearby') return { point: [119.296494, 26.074507], stops: busStopsData.stops.slice(0, 30) };
+  if (endpoint === 'search') {
+    const q = (p.get('q') || '').trim().toLowerCase();
+    return { routes: busCatalogData.routes.filter(route => route.name.toLowerCase().includes(q)).slice(0, 24),
+      stops: busStopsData.stops.filter(stop => stop.name.toLowerCase().includes(q)).slice(0, 20), partial: false };
+  }
+  if (endpoint === 'stop') return { lines: busCatalogData.routes.slice(0, 3).map(route => ({ id: route.id,
+    name: route.name, to: route.directions[0]?.terminal || '', direction: route.directions[0]?.direction || 0, station: p.get('station') || '' })) };
+  if (!id || !busCatalogData.routes.some(route => route.id === id)) return null;
+  if (endpoint === 'route') return demoRoute(id);
+  if (endpoint === 'vehicles') {
+    const route = demoRoute(id); const direction = route.directions[0];
+    return { source: '福州市民卡演示数据', receivedAt: Date.now(), vehicles: direction?.path.length ? [{
+      point: direction.path[Math.floor(direction.path.length / 2)], direction: direction.direction, nextSeq: 2,
+      nextEta: 180, observedAt: Date.now(),
+    }] : [] };
+  }
+  if (endpoint === 'departures') return { source: '福州市民卡演示数据', receivedAt: Date.now(), departures: [
+    { direction: 0, time: Date.now() + 180000 }, { direction: 1, time: Date.now() + 360000 },
+  ] };
+  if (endpoint === 'eta') return { source: '福州市民卡演示数据', receivedAt: Date.now(), stationsAway: 1, distance: 420,
+    originDepartureAt: Date.now() + 120000 };
+  return null;
 }
 
 export const server = createServer(async (req, res) => {
@@ -104,15 +193,29 @@ export const server = createServer(async (req, res) => {
           return send(res, 400, { error: error.message || '高德配置保存失败' });
         }
       }
-      return send(res, 200, { amapKey: amapConfigured() ? env.AMAP_JS_KEY : null, metroLive: !!env.FZ_METRO_LIVE_URL, railLive: !!env.FZ_RAIL_LIVE_URL });
+      return send(res, 200, { amapKey: amapConfigured() ? env.AMAP_JS_KEY : null, metroLive: !!env.FZ_METRO_LIVE_URL || demoMode,
+        railLive: !!env.FZ_RAIL_LIVE_URL || demoMode, demoMode, amapProxy: amapConfigured() });
+    }
+    if (url.pathname === '/api/preferences') {
+      if (req.method === 'GET') {
+        const raw = parseCookies(req.headers.cookie || '')[preferenceCookie];
+        try { return send(res, 200, raw ? JSON.parse(raw) : {}); } catch { return send(res, 200, {}); }
+      }
+      const body = JSON.parse(await readBody(req) || '{}');
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { error: '偏好配置无效' });
+      const value = JSON.stringify(body).slice(0, 4096);
+      return send(res, 200, { saved: true }, { 'Set-Cookie': cookieHeader(value) });
     }
     if (url.pathname.startsWith('/_AMapService/')) {
       if (!amapConfigured()) return send(res, 404, {});
-      const upstream = new URL('https://restapi.amap.com');
-      if (!/^\/(v[345]|vmap|ws)\/[a-zA-Z0-9_/.%-]+$/.test(url.pathname.slice('/_AMapService'.length))) {
+      const amapPath = url.pathname.slice('/_AMapService'.length);
+      if (!/^\/(v[345]|vmap|ws)\/[a-zA-Z0-9_/.%-]+$/.test(amapPath)) {
         return send(res, 404, {});
       }
-      upstream.pathname = url.pathname.slice('/_AMapService'.length);
+      const host = amapPath.startsWith('/v4/map/styles') || amapPath.startsWith('/vmap/')
+        ? 'https://webapi.amap.com' : 'https://restapi.amap.com';
+      const upstream = new URL(host);
+      upstream.pathname = amapPath;
       upstream.search = url.search;
       upstream.searchParams.set('jscode', env.AMAP_SECURITY_CODE);
       const response = await fetch(upstream, { redirect: 'error', signal: AbortSignal.timeout(6000) });
@@ -126,6 +229,10 @@ export const server = createServer(async (req, res) => {
       return send(res, 200, await cached('metro:' + station, 18000, () => metro(station)));
     }
     if (url.pathname.startsWith('/api/bus/')) {
+      if (demoMode) {
+        const demo = demoBusRequest(url);
+        if (demo) return send(res, 200, demo);
+      }
       const query = busRequest(url);
       if (!query) return send(res, 400, { error: '公交查询参数无效' });
       return send(res, 200, await cached(query.key, query.ttl, query.load));

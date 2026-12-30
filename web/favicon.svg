@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title>福州交通</title>
+  <rect width="64" height="64" rx="16" fill="#0b444b"/>
+  <g fill="none" stroke-linecap="round" stroke-width="6">
+    <path d="M19 43V26" stroke="#acf0dc"/>
+    <path d="M32 47V18" stroke="#fff"/>
+    <path d="M45 39V24" stroke="#acf0dc"/>
+  </g>
+</svg>

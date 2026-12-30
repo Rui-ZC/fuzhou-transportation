@@ -98,6 +98,14 @@ test('metro feed contract rejects stale observations and preserves fixture label
     delete process.env.FZ_RAIL_LIVE_URL;
     const rail = await fetch(base + '/api/rail/vehicles').then(r => r.json());
     assert.deepEqual(rail, { status: 'unconfigured', vehicles: [] });
+    const preferenceResponse = await fetch(base + '/api/preferences', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'bus', chartScale: 1.2 }),
+    });
+    assert.equal(preferenceResponse.status, 200);
+    const cookie = preferenceResponse.headers.get('set-cookie');
+    assert.match(cookie, /fz-transit-preferences=/);
+    const savedPreferences = await fetch(base + '/api/preferences', { headers: { Cookie: cookie.split(';', 1)[0] } }).then(r => r.json());
+    assert.deepEqual(savedPreferences, { mode: 'bus', chartScale: 1.2 });
     assert.equal((await fetch(base + '/server.mjs')).status, 404);
     assert.equal((await fetch(base)).status, 200);
   } finally {

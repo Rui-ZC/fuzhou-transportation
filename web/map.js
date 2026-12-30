@@ -19,6 +19,8 @@ let drag;
 let animation = 0;
 let lastPaintAt = 0;
 let paintQueued = false;
+let amapScriptPromise;
+let amapLoadedKey;
 
 export function mapView(next, options = {}) {
   scene = next;
@@ -306,14 +308,18 @@ export async function setupAmap(key) {
   if (!key) return false;
   window._AMapSecurityConfig = { serviceHost: location.origin + '/_AMapService' };
   try {
-    await new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      const timer = setTimeout(() => { script.remove(); reject(new Error('AMap timeout')); }, 9000);
-      script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key);
-      script.onload = () => { clearTimeout(timer); resolve(); };
-      script.onerror = () => { clearTimeout(timer); reject(new Error('AMap load')); };
-      document.head.append(script);
-    });
+    if (!window.AMap || amapLoadedKey !== key) {
+      amapScriptPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        const timer = setTimeout(() => { script.remove(); amapScriptPromise = null; reject(new Error('AMap timeout')); }, 12000);
+        script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key);
+        script.onload = () => { clearTimeout(timer); if (window.AMap) { amapLoadedKey = key; resolve(); } else reject(new Error('AMap unavailable')); };
+        script.onerror = () => { clearTimeout(timer); amapScriptPromise = null; reject(new Error('AMap load')); };
+        document.head.append(script);
+      });
+      await amapScriptPromise;
+    }
+    if (amap) { amap.destroy(); amap = null; }
     const instance = new window.AMap.Map('amap', { viewMode: '2D', center: viewport.center,
       zoom: 10, mapStyle: 'amap://styles/whitesmoke', animateEnable: false, resizeEnable: true });
     await new Promise((resolve, reject) => {
