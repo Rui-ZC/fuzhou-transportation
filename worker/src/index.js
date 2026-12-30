@@ -1,15 +1,8 @@
 import { busRequest } from '../../providers.mjs';
 
-const allowedOrigin = origin => origin && (
-  origin === 'https://rui-zc.github.io' || origin.endsWith('.workers.dev') || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')
-) ? origin : null;
-
-function response(value, status = 200, origin = null, extra = {}) {
-  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra };
-  if (origin) {
-    headers['Access-Control-Allow-Origin'] = origin;
-    headers['Vary'] = 'Origin';
-  }
+function response(value, status = 200, extra = {}) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*', ...extra };
   return new Response(JSON.stringify(value), { status, headers });
 }
 
@@ -26,21 +19,20 @@ async function cached(query) {
 export default {
   async fetch(request) {
     const url = new URL(request.url);
-    const origin = allowedOrigin(request.headers.get('Origin'));
-    if (request.method === 'OPTIONS') return response({}, 204, origin, {
+    if (request.method === 'OPTIONS') return response({}, 204, {
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
       'Access-Control-Max-Age': '86400',
     });
     if (request.method !== 'GET' || !url.pathname.startsWith('/api/bus/')) {
-      return response({ error: '接口不存在' }, 404, origin);
+      return response({ error: '接口不存在' }, 404);
     }
     const query = busRequest(url);
-    if (!query) return response({ error: '公交查询参数无效' }, 400, origin);
+    if (!query) return response({ error: '公交查询参数无效' }, 400);
     try {
-      return response(await cached(query), 200, origin);
+      return response(await cached(query));
     } catch (error) {
-      return response({ error: error?.message || '公交数据源暂时不可用' }, 502, origin);
+      return response({ error: error?.message || '公交数据源暂时不可用' }, 502);
     }
   },
 };
