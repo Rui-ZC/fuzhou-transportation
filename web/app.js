@@ -1002,6 +1002,7 @@ function sourceDialog() {
   }
   $('#sources').showModal();
 }
+function aboutDialog() { $('#about').showModal(); }
 for (const tab of document.querySelectorAll('[data-mode]')) tab.onclick = () => {
   if (tab.dataset.mode !== state.mode) void switchMode(tab.dataset.mode);
 };
@@ -1010,6 +1011,7 @@ $('#search').oninput = () => { if (state.mode === 'metro' || !$('#search').value
 $('#search').onkeydown = e => { if (e.key === 'Escape') closeSearch(); };
 document.addEventListener('click', e => { if (!e.target.closest('.side-head')) closeSearch(); });
 $('#open-sources').onclick = $('#footer-sources').onclick = sourceDialog;
+$('#open-about').onclick = $('#footer-about').onclick = aboutDialog;
 $('#map-source').onclick = () => {
   $('#amap-status').textContent = state.amap ? '高德街道底图已启用' : state.amapConfigured ?
     '已读取 Key 与安全密钥，底图尚未成功加载' : '未检测到高德 Web Key 和安全密钥';

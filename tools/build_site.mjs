@@ -6,6 +6,7 @@ const root = new URL('../', import.meta.url);
 const site = new URL('../site/', import.meta.url);
 await mkdir(site, { recursive: true });
 await cp(new URL('../web/', import.meta.url), site, { recursive: true, force: true });
+await cp(new URL('../LICENSE', import.meta.url), new URL('../site/LICENSE', import.meta.url), { force: true });
 await writeFile(new URL('../site/demo-config.json', import.meta.url), JSON.stringify({
   generatedAt: new Date().toISOString(), mode: 'static-demo',
   config: { amapKey: null, metroLive: true, railLive: true, demoMode: true },
