@@ -138,7 +138,16 @@ async function api(path, args = {}, signal) {
   const url = new URL('./api/' + path, location.href);
   url.search = new URLSearchParams(args);
   const r = await fetch(url, { signal });
-  const result = await r.json();
+  const raw = await r.text();
+  let result;
+  try {
+    result = raw ? JSON.parse(raw) : {};
+  } catch {
+    if (/^\s*<(?:!doctype|html)\b/i.test(raw)) {
+      throw new Error('当前页面未连接到项目服务，请使用 npm start 启动后再查询');
+    }
+    throw new Error('服务返回了无效数据');
+  }
   if (!r.ok) throw new Error(result.error || '暂时无法获取数据');
   return result;
 }
@@ -967,7 +976,16 @@ async function search() {
   const controller = searchRequest = new AbortController();
   result.replaceChildren(say('正在查询公交'));
   try {
-    const rows = await api('bus/search', { q }, controller.signal);
+    const rows = demoConfig?.mode === 'static-demo' ? {
+      routes: (state.catalog?.routes || []).filter(route => {
+        const term = q.normalize('NFKC').toLowerCase();
+        return route.name.normalize('NFKC').toLowerCase().includes(term) ||
+          route.directions.some(direction => direction.terminal.normalize('NFKC').toLowerCase().includes(term));
+      }).slice(0, 24).flatMap(route => route.directions.map(direction => ({
+        id: route.id, name: route.name, terminal: direction.terminal, direction: direction.direction,
+      }))),
+      stops: [], partial: false,
+    } : await api('bus/search', { q }, controller.signal);
     if (current !== searchRevision) return;
     result.replaceChildren();
     if (state.mode === 'bus' && state.busStops) {
@@ -1023,9 +1041,16 @@ $('#amap-form').onsubmit = async event => {
   const status = $('#amap-status');
   status.textContent = '正在保存…';
   try {
+    if (demoConfig?.mode === 'static-demo') {
+      throw new Error('当前页面是静态 Demo，高德配置需要使用 npm start 启动项目服务');
+    }
     const response = await fetch('./api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key: form.get('key'), securityCode: form.get('securityCode') }) });
-    const result = await response.json();
+    const raw = await response.text();
+    let result;
+    try { result = raw ? JSON.parse(raw) : {}; }
+    catch { throw new Error(/^\s*<(?:!doctype|html)\b/i.test(raw) ?
+      '当前页面未连接到项目服务，请使用 npm start 启动后再配置' : '服务返回了无效数据'); }
     if (!response.ok) throw new Error(result.error || '保存失败');
     state.amapConfigured = true;
     status.textContent = '已保存。正在加载高德街道底图';
