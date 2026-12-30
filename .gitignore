@@ -1,5 +1,6 @@
 .env
 .tmp_res/
 node_modules/
+.wrangler/
 __pycache__/
 site/
