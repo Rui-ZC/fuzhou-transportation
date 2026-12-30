@@ -8,6 +8,7 @@ const localData = name => fetch('./data/' + name + '.json').then(r => r.ok ? r.j
 const [initialCatalog, railNetwork] = await Promise.all([localData('bus-catalog'), localData('rail-network')]);
 const demoConfig = await fetch('./demo-config.json').then(r => r.ok ? r.json() : null).catch(() => null);
 const staticDemo = demoConfig?.mode === 'static-demo';
+const busApi = typeof demoConfig?.busApi === 'string' ? demoConfig.busApi.replace(/\/$/, '') : '';
 function readStaticAmapConfig() {
   if (!staticDemo) return null;
   try {
@@ -146,7 +147,7 @@ function formatHM(ms) { return clockFormat.format(new Date(ms)).slice(0, 5); }
 function say(text) { return el('p', text, 'notice'); }
 
 async function api(path, args = {}, signal) {
-  const url = new URL('./api/' + path, location.href);
+  const url = new URL((busApi && path.startsWith('bus/')) ? busApi + '/api/' + path : './api/' + path, location.href);
   url.search = new URLSearchParams(args);
   const r = await fetch(url, { signal });
   const raw = await r.text();
@@ -987,7 +988,7 @@ async function search() {
   const controller = searchRequest = new AbortController();
   result.replaceChildren(say('正在查询公交'));
   try {
-    const rows = demoConfig?.mode === 'static-demo' ? {
+    const rows = demoConfig?.mode === 'static-demo' && !busApi ? {
       routes: (state.catalog?.routes || []).filter(route => {
         const term = q.normalize('NFKC').toLowerCase();
         return route.name.normalize('NFKC').toLowerCase().includes(term) ||

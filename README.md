@@ -16,6 +16,10 @@ npm start
 
 打开 [http://127.0.0.1:5186](http://127.0.0.1:5186)。地铁基础资料和地理线网可离线查看。公交、国铁和高德底图在查询时联网。
 
+## 公交 Cloudflare Worker
+
+`worker/` contains a Cloudflare Worker proxy for the 福州市民卡公交接口. Deploy it with `wrangler deploy` from that directory. Set `BUS_API_URL` to the deployed Worker URL when running `node tools/build_site.mjs`, so the static site sends `/api/bus/*` requests to the Worker.
+
 启用高德街道底图时，将 `.env.example` 复制为 `.env`，填入高德 Web 端应用的 `AMAP_JS_KEY` 与 `AMAP_SECURITY_CODE`，在高德控制台配置访问域名，再重启服务。Node 服务只向浏览器提供 Web Key，安全密钥由本站 `/_AMapService/` 代理使用。GitHub Pages 静态 Demo 没有服务端代理，设置弹窗会把两项配置保存在当前浏览器本地，并直接用高德 JS API 加载底图。
 
 服务端支持 `DEMO_MODE=1`。没有实时授权时，地铁、公交和国铁接口使用仓库内的演示数据，便于本地联调和验收。页面会用 Cookie 保存模式、站点、线路、图层和运行图设置，保存 180 天。完整交接信息见 [HANDOFF.md](HANDOFF.md)。

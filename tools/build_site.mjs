@@ -9,6 +9,7 @@ await cp(new URL('../web/', import.meta.url), site, { recursive: true, force: tr
 await cp(new URL('../LICENSE', import.meta.url), new URL('../site/LICENSE', import.meta.url), { force: true });
 await writeFile(new URL('../site/demo-config.json', import.meta.url), JSON.stringify({
   generatedAt: new Date().toISOString(), mode: 'static-demo',
+  busApi: process.env.BUS_API_URL || '',
   config: { amapKey: null, metroLive: true, railLive: true, demoMode: true },
 }, null, 2) + '\n');
 console.log('static demo built at ' + resolve(fileURLToPath(site)));
