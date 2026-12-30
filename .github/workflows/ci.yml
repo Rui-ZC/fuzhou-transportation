@@ -26,6 +26,8 @@ jobs:
           node-version: 22
       - run: npm test
       - run: node tools/build_site.mjs
+        env:
+          BUS_API_URL: ${{ vars.BUS_API_URL }}
       - name: Upload demo artifact
         uses: actions/upload-pages-artifact@v3
         with:
